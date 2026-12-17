@@ -209,7 +209,11 @@ function show(
   }
   results.append(box);
 }
-async function start(mode: "fill" | "attach") {
+async function start(
+  mode: "fill" | "attach",
+  expectedTab?: number,
+  doc?: string,
+) {
   if (mode === "fill") {
     stop();
     active.abort();
@@ -237,12 +241,14 @@ async function start(mode: "fill" | "attach") {
         !tab.url?.startsWith("http://localhost"))
     )
       throw Error();
+    if (expectedTab && expectedTab !== tab.id) throw Error();
     await identify(tab);
     const { result, documentId } = await execute(
       tab.id,
       mode === "fill"
         ? ({ mode, profile, answers } as Request)
         : ({ mode, resume } as Request),
+      doc,
     );
     const rows: Result[] = result || [];
     if (mode === "attach") {
@@ -259,11 +265,14 @@ async function start(mode: "fill" | "attach") {
           ? "Drafts off"
           : (profile as any).ai === "ollama"
             ? "Ollama"
-            : "Chrome AI");
-      watch(
-        tab,
-        rows.some((r) => r.index === -1),
-      );
+            : (profile as any).ai === "chrome"
+              ? "Chrome AI / SmolLM2"
+              : "SmolLM2");
+      if (!expectedTab)
+        watch(
+          tab,
+          rows.some((r) => r.index === -1),
+        );
     }
     status.textContent = rows.length
       ? mode === "fill"
@@ -289,6 +298,7 @@ async function start(mode: "fill" | "attach") {
         job,
         active.signal,
       );
+    return rows;
   } catch {
     status.textContent =
       "Open an HTTPS application and click the ApplyMate toolbar icon on that tab.";
@@ -410,3 +420,102 @@ function watch(tab: chrome.tabs.Tab, blocked: boolean) {
   }
   void tick();
 }
+
+import { workday } from "./workday";
+const flow = btn("workday");
+const stage = document.getElementById("stage")!;
+let running = false;
+chrome.tabs.onActivated?.addListener(() => {
+  running = false;
+});
+flow.onclick = async () => {
+  if (running) {
+    running = false;
+    stage.textContent = "Stopping after the current operation.";
+    return;
+  }
+  if (btn("fill").disabled) return;
+  running = true;
+  flow.textContent = "Stop Workday";
+  stop();
+  follow.checked = false;
+  try {
+    const tab = await currentTab();
+    if (!tab.id || !tab.url) throw Error();
+    const { profile } = await load();
+    if (!profile) {
+      await chrome.runtime.openOptionsPage();
+      return;
+    }
+    const p = profile as Record<string, string>;
+    const counts = [
+      Number(!!(p.company || p.title)) + JSON.parse(p.jobs || "[]").length,
+      Number(!!p.school) + JSON.parse(p.schools || "[]").length,
+    ];
+    const inspect = async (
+      action: "prepare" | "next",
+      expected = "",
+      documentId?: string,
+    ) => {
+      const activeTab = await currentTab();
+      if (
+        !running ||
+        activeTab.id !== tab.id ||
+        !activeTab.url ||
+        new URL(activeTab.url).origin !== new URL(tab.url!).origin
+      )
+        throw Error();
+      const [result] = await chrome.scripting.executeScript({
+        target: documentId
+          ? { tabId: tab.id!, documentIds: [documentId] }
+          : { tabId: tab.id! },
+        func: workday,
+        args: [action, counts, expected],
+      });
+      if (!result.result) throw Error();
+      return { doc: result.documentId!, ...result.result };
+    };
+    const seen = new Set<string>();
+    for (let i = 0; i < 12 && running; i++) {
+      stage.textContent = "Checking Workday step…";
+      const page = await inspect("prepare");
+      if (page.reason) {
+        stage.textContent = page.reason;
+        return;
+      }
+      if (seen.has(page.step)) {
+        stage.textContent = "Repeated step. Check the page before continuing.";
+        return;
+      }
+      seen.add(page.step);
+      stage.textContent = "Filling " + page.step;
+      if (!running) return;
+      const rows = await start("fill", tab.id, page.doc);
+      if (!running) return;
+      if (
+        !rows?.length ||
+        rows.some(
+          (r) => !["Filled", "Existing", "Already attached"].includes(r.state),
+        )
+      ) {
+        stage.textContent =
+          "Check " +
+          page.step +
+          " below. Resolve outstanding fields, then run Fill to review again.";
+        return;
+      }
+      const next = await inspect("next", page.step, page.doc);
+      if (next.reason) {
+        stage.textContent = next.reason;
+        return;
+      }
+    }
+  } catch {
+    stage.textContent =
+      "Stopped. Reopen the extension on your Workday form to resume.";
+  } finally {
+    if (!running) stage.textContent = "Workday stopped.";
+    running = false;
+    flow.textContent = "Workday · Fill to review";
+  }
+};

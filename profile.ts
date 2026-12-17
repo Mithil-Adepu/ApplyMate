@@ -14,6 +14,8 @@ const groups = {
     last: "Last name",
     email: "Email",
     phone: "Phone",
+    phoneType: "Phone device type",
+    referral: "How did you hear about us?",
     code: "Calling code (+91)",
     linkedin: "LinkedIn URL",
     github: "GitHub URL",
@@ -41,6 +43,7 @@ const groups = {
     degree: "Degree",
     major: "Field of study",
     grad: "Graduation year",
+    enrolled: "First year attended",
     cgpa: "CGPA",
   },
   "Most recent experience": {
@@ -49,6 +52,7 @@ const groups = {
     location: "Work location",
     start: "Start date (YYYY-MM)",
     end: "End date (YYYY-MM)",
+    current: "Currently employed here (Yes / No)",
     duties: "*Role description",
   },
   "Skills and projects": {
@@ -82,14 +86,17 @@ for (const [title, group] of Object.entries(groups)) {
 }
 const ai = el("ai") as HTMLSelectElement;
 const model = el("model") as HTMLInputElement;
-ai.value = values.ai || "chrome";
+ai.value = values.ai || "bundled";
 model.value = values.model || "qwen2.5:3b";
 function toggle() {
+  el("connect").hidden = ai.value === "bundled" || ai.value === "off";
   el("ollama").hidden = ai.value !== "ollama";
   el("connection").textContent =
-    ai.value === "chrome"
-      ? "Chrome may download several GB on supported devices."
-      : "";
+    ai.value === "bundled"
+      ? "Included on this device. No setup needed."
+      : ai.value === "chrome"
+        ? "Chrome may download several GB on supported devices."
+        : "";
 }
 ai.onchange = toggle;
 toggle();

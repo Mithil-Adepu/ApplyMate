@@ -57,7 +57,14 @@ export async function draft(
     " characters.";
   const data = JSON.stringify({ facts, job: job.slice(0, 2500), question });
   let answer: string;
-  if (profile.ai === "ollama") {
+  if (
+    !profile.ai ||
+    profile.ai === "bundled" ||
+    (profile.ai === "chrome" &&
+      (!local() || (await local().availability()) !== "available"))
+  ) {
+    answer = await onboard(question, job, facts, signal);
+  } else if (profile.ai === "ollama") {
     const res = await fetch(endpoint + "chat", {
       method: "POST",
       redirect: "error",
@@ -98,4 +105,115 @@ export async function draft(
   )
     return "";
   return answer;
+}
+
+let worker: Worker | undefined;
+function onboard(
+  question: string,
+  job: string,
+  facts: Record<string, string>,
+  signal: AbortSignal,
+) {
+  const clean = (x: string) => x.replace(/[<>|]/g, " ").slice(0, 240);
+  const details = Object.entries(facts)
+    .filter(([, v]) => v)
+    .map(([k, v]) => k + ": " + clean(v))
+    .join("\n")
+    .slice(0, 1100);
+  const terms = (s: string) =>
+    new Set(
+      s
+        .toLowerCase()
+        .match(/[a-z0-9+#]{4,}/g)
+        ?.filter(
+          (w) =>
+            ![
+              "that",
+              "this",
+              "with",
+              "what",
+              "from",
+              "have",
+              "your",
+              "about",
+              "would",
+              "were",
+              "which",
+              "into",
+              "when",
+              "how",
+              "there",
+              "they",
+              "will",
+            ].includes(w),
+        ),
+    );
+  const target = terms(question + " " + job);
+  const evidence = Object.values(facts)
+    .filter(Boolean)
+    .flatMap((v) => v.split(/(?<=[.!?])\s+|\n/))
+    .filter((v) => /^I\s/i.test(v) && v.length < 240);
+  const score = (s: string) =>
+    Array.from(terms(s)).filter((w) => target.has(w)).length;
+  const lead = evidence
+    .sort((a, b) => score(b) - score(a))
+    .find((v) => score(v) > 0);
+  const prefix = lead ? clean(lead).replace(/[.!?]+$/, "") + ". I" : "I";
+  const prompt =
+    "<|im_start|>system\nYou write job applications. Use only the applicant facts. Respond in first person with one brief sentence. Never invent qualifications.<|im_end|>\n<|im_start|>user\nApplicant facts:\n" +
+    details +
+    "\nPosition: " +
+    clean(job) +
+    "\nQuestion: " +
+    clean(question) +
+    "<|im_end|>\n<|im_start|>assistant\n" +
+    prefix;
+  return new Promise<string>((resolve, reject) => {
+    signal.throwIfAborted();
+    const current = (worker ??= new Worker("writer.js", { type: "module" }));
+    const release = () => {
+      signal.removeEventListener("abort", cancel);
+      clearTimeout(timer);
+      current.onmessage = null;
+      current.onerror = null;
+    };
+    function cancel() {
+      release();
+      current.terminate();
+      worker = undefined;
+      reject(Error("Writer stopped"));
+    }
+    const timer = setTimeout(cancel, 120000);
+    signal.addEventListener("abort", cancel, { once: true });
+    current.onerror = cancel;
+    current.onmessage = (e) => {
+      if (e.data.error) {
+        console.error(e.data.error);
+        cancel();
+        return;
+      }
+      release();
+      const answer =
+        ("I " + String(e.data.answer).trimStart())
+          .split(/\n/)[0]
+          .match(/^.*?[.!?](?:\s|$)/)?.[0]
+          .trim() || "";
+      const grounded = Array.from(terms(answer)).some((t) =>
+        terms(Object.values(facts).join(" ")).has(t),
+      );
+      const bad =
+        !grounded ||
+        /\b(you|your|yours|applicant|listed|provided|candidate|instructions)\b/i.test(
+          answer,
+        ) ||
+        answer.match(/\d+/g)?.some((n) => !details.includes(n));
+      const first = lead ? prefix.slice(0, -2) : "";
+      resolve(
+        bad || first.toLowerCase() === answer.toLowerCase()
+          ? first
+          : [first, answer].filter(Boolean).join(" "),
+      );
+    };
+    current.postMessage(prompt);
+  });
 }

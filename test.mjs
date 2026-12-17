@@ -51,7 +51,7 @@ try {
     executablePath: "/usr/bin/chromium",
     headless: true,
   });
-  ctx.setDefaultTimeout(18000);
+  ctx.setDefaultTimeout(45000);
   const root = "http://localhost:" + server.address().port + "/";
   const ui = await ctx.newPage();
   const page = await ctx.newPage();
@@ -111,8 +111,13 @@ try {
   await ui.goto(root + "panel.html");
   await page.goto("http://localhost:" + server.address().port);
   await page.bringToFront();
-  const click = (sel) =>
-    ui.evaluate((sel) => document.querySelector(sel).click(), sel);
+  const click = async (sel) => {
+    await ui.waitForFunction(
+      (sel) => !document.querySelector(sel).disabled,
+      sel,
+    );
+    await ui.evaluate((sel) => document.querySelector(sel).click(), sel);
+  };
   await click("#fill");
   await ui.waitForFunction(() => !document.querySelector("#fill").disabled);
   console.log(await ui.innerText("main"));
@@ -232,6 +237,115 @@ try {
   await page.waitForFunction(
     () => document.querySelector("input").value === "Asha",
   );
+  await ui.waitForFunction(() => !document.querySelector("#fill").disabled);
+  await ui.evaluate(async () => {
+    const data = await chrome.storage.local.get();
+    await chrome.storage.local.set({
+      profile: {
+        ...data.profile,
+        ai: "bundled",
+        projects: "I built a TypeScript compiler for a school project.",
+        skills: "TypeScript",
+      },
+    });
+  });
+  await page.setContent(
+    '<textarea aria-label="What makes you a good fit for a compiler engineering role?"></textarea>',
+  );
+  await click("#fill");
+
+  await ui
+    .getByText(/AI draft|Writer unavailable|More details needed/)
+    .waitFor({ timeout: 120000 });
+  console.log(
+    "Actual model output",
+    await ui.locator("#results textarea").inputValue(),
+  );
+  assert.match(
+    await ui.locator("#results textarea").inputValue(),
+    /compiler|TypeScript/i,
+  );
+  await ui.evaluate(async () => {
+    const data = await chrome.storage.local.get();
+    await chrome.storage.local.set({
+      profile: {
+        ...data.profile,
+        school: "University One",
+        grad: "2023",
+        schools: JSON.stringify([{ school: "University Two", grad: "2021" }]),
+      },
+    });
+  });
+  await page.setContent(`<main><h2 data-automation-id="pageHeaderTitle">My Information</h2><label>First name<input required></label>
+    <button type=button data-automation-id="bottom-navigation-next-button">Save and Continue</button></main>`);
+  await page.evaluate(() => {
+    const main = document.querySelector("main");
+    const next = main.querySelector("button");
+    const heading = main.querySelector("h2");
+    window.steps = [];
+    next.onclick = () => {
+      if (heading.innerText === "My Information") {
+        window.steps.push(main.querySelector("input").value);
+        heading.textContent = "My Experience";
+        main.querySelector("label").remove();
+        for (const kind of ["workExperience", "education"]) {
+          const section = document.createElement("section");
+          section.dataset.automationId = kind + "Section";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "Add";
+          let n = 0;
+          button.onclick = () => {
+            const row = document.createElement("div");
+            row.dataset.automationId = kind + "-" + ++n;
+            row.innerHTML =
+              kind === "education"
+                ? '<label>School<input required></label><div data-automation-id="formField-endDate"><input aria-label="Year" data-automation-id="dateSectionYear-input" required></div>'
+                : "<label>Company<input required></label>";
+            section.prepend(button);
+            section.append(row);
+            button.textContent = "Add Another";
+          };
+          section.append(button);
+          main.prepend(section);
+        }
+      } else if (heading.innerText === "My Experience") {
+        window.steps.push(
+          ...[...main.querySelectorAll("input")].map((i) => i.value),
+        );
+        main.querySelectorAll("section").forEach((e) => e.remove());
+        heading.textContent = "Application Questions";
+        main.insertAdjacentHTML(
+          "beforeend",
+          '<label>First name<input required pattern="AshaX"></label>',
+        );
+      } else if (heading.innerText === "Application Questions") {
+        heading.textContent = "Review";
+        next.textContent = "Submit";
+      } else {
+        window.submitted = true;
+      }
+    };
+  });
+  await click("#workday");
+  await ui.waitForFunction(() =>
+    document
+      .querySelector("#stage")
+      .innerText.includes("Application Questions"),
+  );
+  assert.deepEqual(await page.evaluate(() => window.steps), [
+    "Asha",
+    "University One",
+    "2023",
+    "University Two",
+    "2021",
+    "First employer",
+    "Previous employer",
+  ]);
+  await page.fill("input", "AshaX");
+  await click("#workday");
+  await ui.getByText(/Review the application\./).waitFor();
+  assert.equal(await page.evaluate(() => window.submitted), undefined);
   console.log("Passed");
 } finally {
   await ctx?.close();

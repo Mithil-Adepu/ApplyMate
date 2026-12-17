@@ -47,10 +47,12 @@ export async function run(req: Request): Promise<Result[]> {
     .join(" ")
     .slice(0, 2500);
   const records: Record<string, string>[] = [p, ...JSON.parse(p.jobs || "[]")];
+  if (records.length > 1 && !p.company && !p.title) records.shift();
   const education: Record<string, string>[] = [
     p,
     ...JSON.parse(p.schools || "[]"),
   ];
+  if (education.length > 1 && !p.school) education.shift();
   const jobs = new Set([
     "title",
     "company",
@@ -61,6 +63,8 @@ export async function run(req: Request): Promise<Result[]> {
   ]);
   const schools = new Set(["school", "degree", "major", "grad", "cgpa"]);
   const rules: Record<string, string> = {
+    referral: "how did you hear about us",
+    phoneType: "phone device type",
     notice:
       "notice period in days|notice period days|how many days is your notice period",
     experience:
@@ -157,6 +161,7 @@ export async function run(req: Request): Promise<Result[]> {
     });
   for (const [index, e] of nodes.entries()) {
     if (req.index !== undefined && index !== req.index) continue;
+    if (!e.isConnected) continue;
     const input = e as HTMLInputElement;
     const radio = e.matches("[role=radio],[type=radio]");
     const group = e.closest(
@@ -294,12 +299,33 @@ export async function run(req: Request): Promise<Result[]> {
     }
     if (req.mode === "attach") continue;
     const choice = e.matches(
-      "[role=combobox],[role=listbox],[aria-haspopup=listbox]",
+      "[role=combobox],[role=listbox],[aria-haspopup=listbox],input[data-automation-id=searchBox]",
     );
     const text = e.matches(
       "textarea,input:is([type=text],[type=email],[type=url],[type=tel],[type=number],[type=date],[type=month],:not([type]))",
     );
     if (e.matches("[type=checkbox],[role=checkbox]")) {
+      const employer = e.closest('[data-automation-id^="workExperience-"]');
+      if (employer && /^(i )?currently work here$/.test(key) && safeChoice(e)) {
+        const idx = query(document, '[data-automation-id^="workExperience-"]')
+          .filter(
+            (node) => visible(node) && /-\d+$/.test(node.dataset.automationId!),
+          )
+          .indexOf(employer as HTMLElement);
+        const current = records[idx]?.current?.trim().toLowerCase();
+        if (input.checked || e.getAttribute("aria-checked") === "true")
+          report(current === "yes" ? "Existing" : "Check employment");
+        else if (current === "yes") {
+          e.click();
+          await wait(180);
+          report(
+            input.checked || e.getAttribute("aria-checked") === "true"
+              ? "Filled"
+              : "Check employment",
+          );
+        } else report(current === "no" ? "Existing" : "Manual");
+        continue;
+      }
       const parent = e.closest(
         "[role=group],[role=listitem],fieldset,[data-automation-id=questionItem]",
       );
@@ -353,6 +379,17 @@ export async function run(req: Request): Promise<Result[]> {
     const placeholder =
       /^(select|choose|please select|select one|select an option|choose an option)?$/;
     if (
+      choice &&
+      e
+        .closest('[data-automation-id^="formField-"]')
+        ?.querySelector(
+          '[data-automation-id="selectedItem"],[data-automation-id="promptSelectedOption"]',
+        )
+    ) {
+      report("Existing");
+      continue;
+    }
+    if (
       !radio &&
       (select
         ? input.value
@@ -368,6 +405,14 @@ export async function run(req: Request): Promise<Result[]> {
     );
     const wdKey = workday?.dataset.automationId?.slice(10) || "";
     const wd: Record<string, string> = {
+      phoneDeviceType: "phoneType",
+      countryPhoneCode: "code",
+      country: "country",
+      location: "location",
+      degree: "degree",
+      overallResult: "cgpa",
+      school: "school",
+      city: "city",
       legalNameSection_firstName: "first",
       legalNameSection_lastName: "last",
       addressLine1: "address",
@@ -392,11 +437,11 @@ export async function run(req: Request): Promise<Result[]> {
       tel: "phone",
     };
     const field =
+      (Object.hasOwn(wd, wdKey) ? wd[wdKey] : undefined) ||
       aliases.get(key) ||
       (Object.hasOwn(autocomplete, input.autocomplete)
         ? autocomplete[input.autocomplete]
-        : undefined) ||
-      (Object.hasOwn(wd, wdKey) ? wd[wdKey] : undefined);
+        : undefined);
     const saved = registration
       ? undefined
       : Object.entries(req.answers || {}).find(([q]) => norm(q) === key)?.[1];
@@ -409,33 +454,58 @@ export async function run(req: Request): Promise<Result[]> {
     const part = e.dataset.automationId?.match(
       /^dateSection(Year|Month)-input$/,
     )?.[1];
+    const educationGroup = e.closest<HTMLElement>(
+      '[data-automation-id^="education-"],[data-education-index]',
+    );
+    const jobGroup = e.closest<HTMLElement>(
+      '[data-automation-id^="workExperience-"],[data-work-index]',
+    );
     const sectionSelector =
       field && schools.has(field)
         ? '[data-automation-id^="education-"],[data-automation-id="educationSection"],[data-education-index]'
         : '[data-automation-id^="workExperience-"],[data-automation-id="workExperienceSection"],[data-work-index]';
-    const section = e.closest<HTMLElement>(sectionSelector);
+    const section =
+      educationGroup || jobGroup || e.closest<HTMLElement>(sectionSelector);
+    const isSchool = !!educationGroup || !!(field && schools.has(field));
     const number = section
-      ? query(document, sectionSelector).indexOf(section)
+      ? query(
+          document,
+          isSchool
+            ? '[data-automation-id^="education-"],[data-education-index]'
+            : '[data-automation-id^="workExperience-"],[data-work-index]',
+        )
+          .filter(
+            (node) =>
+              visible(node) &&
+              (!node.dataset.automationId ||
+                /-\d+$/.test(node.dataset.automationId)),
+          )
+          .indexOf(section)
       : 0;
-    const record =
-      field && schools.has(field)
-        ? education[number]
-        : (field && jobs.has(field)) || wdDate
-          ? records[number]
-          : p;
+    const record = isSchool
+      ? education[Math.max(number, 0)]
+      : jobGroup || (field && jobs.has(field)) || wdDate
+        ? records[Math.max(number, 0)]
+        : p;
     if (!record) {
       report("Add history");
       continue;
     }
-    const date =
-      wdDate && part && /^\d{4}-(0[1-9]|1[0-2])$/.test(record[dateKey])
-        ? record[dateKey].split("-")[part === "Year" ? 0 : 1]
+    const schoolYear =
+      educationGroup && part === "Year" && wdDate
+        ? record[dateKey === "start" ? "enrolled" : "grad"]
         : "";
-    if (date && used.has(number + dateKey + part)) {
+    const date =
+      schoolYear ||
+      (wdDate && part && /^\d{4}-(0[1-9]|1[0-2])$/.test(record[dateKey])
+        ? record[dateKey].split("-")[part === "Year" ? 0 : 1]
+        : "");
+    const dateId = (isSchool ? "school" : "job") + number + dateKey + part;
+    if (date && used.has(dateId)) {
       report("Repeated date");
       continue;
     }
-    if (date) used.add(number + dateKey + part);
+    if (date) used.add(dateId);
     const val =
       req.value ||
       date ||
@@ -496,7 +566,13 @@ export async function run(req: Request): Promise<Result[]> {
           continue;
         }
         match[0].click();
-        report("Check selection");
+        await wait(80);
+        report(
+          (match[0] as HTMLInputElement).checked ||
+            match[0].getAttribute("aria-checked") === "true"
+            ? "Filled"
+            : "Check selection",
+        );
         continue;
       }
       let value = val;
@@ -549,7 +625,21 @@ export async function run(req: Request): Promise<Result[]> {
           e.dispatchEvent(
             new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
           );
-        report(found ? "Check selection" : "Choose manually");
+        if (found) await wait(150);
+        const selected = e
+          .closest('[data-automation-id^="formField-"]')
+          ?.querySelector<HTMLElement>(
+            '[data-automation-id="selectedItem"],[data-automation-id="promptSelectedOption"]',
+          );
+        const confirmed =
+          norm(selected?.innerText || e.innerText || "") === norm(val);
+        report(
+          found
+            ? confirmed
+              ? "Filled"
+              : "Check selection"
+            : "Choose manually",
+        );
         continue;
       }
       if (input.maxLength >= 0 && value.length > input.maxLength) {

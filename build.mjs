@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { copyFileSync } from "node:fs";
 await build({
-  entryPoints: ["panel.ts", "profile.ts"],
+  entryPoints: ["panel.ts", "profile.ts", "writer.ts"],
   outdir: "extension",
   bundle: true,
   format: "esm",

@@ -2,7 +2,7 @@
 
 Fill recurring job application questions from a profile you keep in desktop Chrome. Open the application, click **Fill this page**, and review the results beside the form. You choose when to attach your résumé, continue to the next page, and submit.
 
-**0.2.0 beta · Chrome 120+ · No server, subscription, or API key required**
+**0.3.0 beta · Chrome 120+ · No server, subscription, or API key required**
 
 [Download ApplyMate for Chrome](https://github.com/Mithil-Adepu/ApplyMate/archive/refs/heads/main.zip) · [Install](#install-in-chrome) · [Features](#features) · [Troubleshooting](#troubleshooting)
 
@@ -28,9 +28,10 @@ The repository includes the built extension. You can share this README with frie
 
 **Semantic search is included in the download.** It works offline after extraction. Saved questions and a set of common profile questions are embedded by MiniLM inside the side panel. The extension compares each unknown question with those vectors. It suggests a match when cosine similarity reaches 0.65 and beats the nearest different answer by more than 0.045. The displayed percentage measures similarity only. Check meaning, negation, currencies and units before using any answer.
 
-For new answers, choose one writer under **My profile → Answer intelligence**. Fill out your skills, projects, experience and achievements first.
+**A local language model is included.** New profiles use SmolLM2 automatically, with no API key, account, separate model download or Ollama installation. The full extension takes about 168 MiB on disk. To change writers, open **My profile → Answer intelligence**. Fill out your skills, projects, experience and achievements first.
 
-- **Chrome built-in AI** uses Chrome’s on-device model. Click **Connect or download model** and save. Chrome may need several GB and compatible hardware. [Check Chrome requirements](https://developer.chrome.com/docs/ai/prompt-api).
+- **Built in · SmolLM2** runs a compact 135M-parameter model in a browser worker on your CPU. For best results, write short first-person project and achievement examples. The writer can reuse a relevant sentence and generate a continuation. Weak or unsupported output can be discarded. This small model can give generic answers or make mistakes. Always review drafts.
+- **Chrome built-in AI** uses Chrome’s on-device model. Click **Connect or download model** and save. When Chrome reports that its model is unavailable, ApplyMate uses the bundled writer. Chrome may need several GB and compatible hardware. [Check Chrome requirements](https://developer.chrome.com/docs/ai/prompt-api).
 - **Ollama** works with a separately installed local model. Install [Ollama](https://ollama.com/download), start it and run `ollama pull qwen2.5:3b` in a terminal. Choose Ollama, enter the installed model name, click **Connect or download model**, allow access to 127.0.0.1 and save. The button checks installed Ollama models. If you see a 403, set `OLLAMA_ORIGINS` to your exact `chrome-extension://<extension-id>` origin from `chrome://extensions` and restart Ollama. Keep the service bound to loopback and use a local model.
 - **Off** keeps rule matching and MiniLM enabled and disables generation. Both continue working if the configured writer is unavailable.
 
@@ -48,6 +49,16 @@ Open the employer’s HTTPS application directly and sign in if needed. Only use
 
 6. Click **Track this application** on a job page to record its title, date and a fingerprint of the job URL locally. Under **Applications**, change Draft to Applied, Interview, Offer, Rejected or Withdrawn. Tracking is manual. A repeat visit to a tracked URL shows a warning when scanned. Shared form URLs and changing job URLs can cause false or missed duplicates.
 
+## Workday · Fill to review
+
+1. Open the employer’s application on a `myworkdayjobs.com` site, complete sign-in, and reach **My Information** or another supported application step.
+2. In **My profile**, save your work and education history in the order you want it entered. Include employment dates, whether each job is current, and years of attendance. Check any existing rows imported by the employer first.
+3. Click **Workday · Fill to review** if you want ApplyMate to click **Save and Continue** on completed pages. This can save draft data to the employer immediately. Use **Fill this page** for a single page without navigation.
+4. The guided flow recognizes English information, experience, application questions and disclosure steps. On supported layouts it adds missing job and school rows, fills indexed records, and checks for incomplete fields and validation errors before moving on. It pauses on unfamiliar pages, ambiguous controls, requested uploads, manual questions and drafts. Make corrections, approve answers or attach your résumé, then click **Workday · Fill to review** again.
+5. At Review, inspect the employer’s summary and submit yourself. **Stop Workday** ends the sequence after the current operation.
+
+The automated test uses a local Workday-style form with multiple employers and schools, a validation failure, resumption and a Review step. Employer layouts, button labels, question sets and sign-in methods vary. Live employer flows have not been verified.
+
 ## Features
 
 | Feature | How it works |
@@ -56,16 +67,16 @@ Open the employer’s HTTPS application directly and sign in if needed. Only use
 | Saved answers | Matches the question after normalizing case, spacing and punctuation. Saved answers take priority over profile matches. Similar wording can produce a MiniLM suggestion for review. |
 | Form controls | Supports common text, email, phone, URL, number, month and multiline inputs. Tries to match dropdowns, some searchable lists and radio options by their visible text. For Skills, Technical skills, Programming languages, Frameworks and Preferred locations checkbox groups, save a comma-separated answer with the exact group heading and option labels. Check every selection. |
 | Review panel | Lists results and flags missing values, repeated fields, ambiguous choices and validation problems. Corrections made directly on the website do not update your profile. |
-| Workday support | Recognizes some Workday field identifiers, custom list options and separate month/year employment controls. Use **Additional history** to add employers and schools in display order. Expand all matching rows first. The extension recognizes indexed groups on some forms. Check dates and complete any unsupported widgets. |
+| Workday support | Recognizes some Workday field identifiers, custom list options and separate month/year employment controls. Use **Additional history** to add employers and schools in display order. Expand all matching rows first when using single-page fill. The extension recognizes indexed groups on some forms. Check dates and complete any unsupported widgets. |
 | PDF import and attachment | Uses bundled PDF.js to read contact suggestions locally. The saved PDF is only offered for attachment through a separate action. |
-| Local drafting | Chrome AI or Ollama drafts suggestions for review. Only exact matches are filled without reviewing the suggestion first. |
+| Local drafting | Bundled SmolLM2, Chrome AI or Ollama drafts suggestions for review. Only exact matches are filled without reviewing the suggestion first. |
 | Application preferences | Store notice period, availability, preferred location, relocation, years of experience, school percentages and backlogs. |
 
 ### Current limits
 
 - Designed for English labels. The extension scans the current page. Embedded forms, custom widgets and conditional sections may be missed.
 - Google Forms, Microsoft Forms, Greenhouse and other sites may work through standard controls. Live compatibility across these platforms and Workday is unverified.
-- Passwords, approving account creation, sign-in challenges, CAPTCHA, OTP, legal consent, navigation and final submission remain manual. ApplyMate tries to skip sensitive questions and declarations. Review every field because label detection can make mistakes.
+- Passwords, approving account creation, sign-in challenges, CAPTCHA, OTP, legal consent and final submission remain manual. ApplyMate tries to skip sensitive questions and declarations. Review every field because label detection can make mistakes.
 
 ## Privacy and permissions
 
@@ -89,7 +100,7 @@ The optional Ollama permission allows HTTP access to 127.0.0.1. ApplyMate target
 | No fields found or access denied | Open the form directly in an HTTPS tab. Close the side panel, click the toolbar icon on that tab and try again. |
 | The page changed or a selection disappeared | Wait for the page to finish loading, rescan and check the site’s actual values. Complete unsupported controls manually. |
 | No résumé button | Choose a PDF, save your profile and reopen the panel. If the site uses a custom upload widget, upload manually. |
-| No local draft option | Check the connection in My profile or choose Ollama. You can still type or reuse an answer. |
+| No local draft option | Choose Built in · SmolLM2 under My profile and save. Check your project details and allow time for local inference. You can still type or reuse an answer. |
 
 ### Update an unpacked installation
 
@@ -113,7 +124,7 @@ npm test
 - [engine.ts](engine.ts) matches labels and interacts with form controls.
 - [extension/](extension/) contains the manifest, browser UI, service worker and built scripts. Run the build after source changes and commit the updated output so the GitHub download stays installable.
 
-The [test harness](test.mjs) exercises the compiled UI against local mock forms with simulated Chrome extension APIs. It covers profile persistence, PDF contact extraction, filling, selections, date controls, file selection and password-page handling. Real extension permissions, live sites and on-device AI require separate browser checks.
+The [test harness](test.mjs) exercises the compiled UI against local mock forms with simulated Chrome extension APIs. It covers profile persistence, PDF contact extraction, filling, selections, date controls, file selection and password-page handling. Real extension permissions, live sites and the optional Chrome AI provider need separate checks.
 
 When reporting an issue, include the platform, field label, expected behavior and actual result. Remove personal data, private application links and résumés from public reports.
 
@@ -123,3 +134,6 @@ The test suite also runs the bundled MiniLM model, checks a simulated Ollama end
 ### Model and runtime credits
 
 The distribution includes [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2), a quantized ONNX conversion of [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), and its vocabulary under [Apache 2.0](extension/PDFJS-LICENSE.txt). The model is stored as `extension/minilm.onnx` (SHA-256 `afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1`). See [ONNX Runtime license](extension/ORT-LICENSE.txt), [third-party notices](extension/ORT-NOTICES.txt) and [PDF.js license](extension/PDFJS-LICENSE.txt).
+
+
+[writer.ts](writer.ts) runs the [HuggingFaceTB SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) INT8 ONNX model using the bundled tokenizer and ONNX Runtime. The three binary chunks writer-aa through writer-ac together reproduce the original model (SHA-256 `a7c33f9ef85d06734cc9d1f943f7e2ba57c77e769df727f4d3e217d9f672b0cc`). Model weights and Hugging Face tokenizers use [Apache 2.0](extension/TOKENIZERS-LICENSE.txt). The browser tests run actual local model inference with synthetic profile details. [workday.ts](workday.ts) handles step detection, history expansion, validation checks and navigation.
