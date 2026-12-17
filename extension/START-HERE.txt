@@ -1,4 +1,4 @@
-ApplyMate 0.3.0 | Desktop Chrome beta
+ApplyMate 0.4.0 | Desktop Chrome beta
 
 1. Extract the ZIP into a folder you will keep. Open chrome://extensions
 2. Enable Developer mode. Click Load unpacked and choose the folder containing manifest.json.
@@ -7,6 +7,6 @@ ApplyMate 0.3.0 | Desktop Chrome beta
 5. Review fields on the page. Locate jumps to a field. For an unanswered text question, Use once inserts text. Save answer stores it for future matching questions across sites. Only save answers that apply everywhere.
 6. Attach résumé separately and confirm the destination. Check that the site received the file. Click Next yourself and repeat on each page. Review everything before submitting.
 
-Local Chrome storage holds your profile, saved answers and PDF without extra encryption. Use a separate Chrome profile per person. Clear profile removes saved data. Never store passwords, verification codes, government IDs or other secrets here. Sites may collect entries and uploads immediately. This extension has no application server. Offline MiniLM finds related answers. The built-in SmolLM2 writer needs no setup. Chrome AI and Ollama are optional alternatives. Check all drafts.
+Local Chrome storage holds your profile, saved answers and PDF without extra encryption. Use a separate Chrome profile per person. Clear profile removes saved data. Never store passwords, verification codes, government IDs or other secrets here. Sites may collect entries and uploads immediately. Local mode requires no server. Optional Shared Gemini sends selected work and education details, job text and unresolved questions to the invite host and Google after opt-in. See the GitHub README for setup. Offline MiniLM finds related answers. The built-in SmolLM2 writer needs no setup. Chrome AI and Ollama are optional alternatives. Check all drafts.
 
 Early beta. English labels. Repeated sections, embedded forms, custom controls, uploads and some Workday pages may need manual input. Confirm registration and complete all verification challenges yourself. Resume after I verify can detect the next form on the same tab and site. Review all suggestions before inserting them. Workday · Fill to review adds supported history rows and clicks Save and Continue on completed steps. This can send data to the employer immediately. Fix any issues and click it again to resume. Submit yourself. Clear profile also deletes application history. No automatic updates. Managed browsers may prevent installation.

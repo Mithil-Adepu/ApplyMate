@@ -27,17 +27,45 @@
           <h2>Answer intelligence</h2>
           <p>
             Semantic search runs offline with the bundled MiniLM model. For new
-            questions, choose a local writer. Drafts stay in the panel until you
+            questions, choose a writer. Drafts stay in the panel until you
             approve them.
           </p>
           <label
             >Automatic drafts<select name="ai" id="ai">
               <option value="bundled">Built in · SmolLM2 (no setup)</option>
+              <option value="gemini">Shared Gemini · invite required</option>
               <option value="chrome">Chrome built-in AI</option>
               <option value="ollama">Ollama on this computer</option>
               <option value="off">Off</option>
             </select></label
           >
+          <div id="shared" hidden>
+            <p id="account"></p>
+            <label
+              >Private invite from your ApplyMate host<input
+                type="password"
+                id="invite"
+                autocomplete="off"
+                placeholder="Worker hostname and code"
+            /></label>
+            <p>
+              Only use invites from a trusted host. The host and Google receive
+              selected education, work and project text, the job excerpt and
+              unresolved questions. Free-tier data may be used to improve Google
+              products. Avoid confidential details.
+            </p>
+            <label
+              ><input
+                type="checkbox"
+                id="consent"
+                style="display: inline; width: auto"
+              />
+              I agree to send this information for drafting when I fill
+              applications.</label
+            >
+            <button type="button" id="join">Connect invite</button>
+            <button type="button" id="leave">Disconnect</button>
+          </div>
           <div id="ollama" hidden>
             <label
               >Installed Ollama model<input

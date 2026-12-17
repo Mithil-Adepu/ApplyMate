@@ -1,3 +1,4 @@
+import { connect } from "./cloud";
 import { setup } from "./ai";
 const el = (id: string) => document.getElementById(id)!;
 const status = document.querySelector("[role=status]")!;
@@ -88,8 +89,55 @@ const ai = el("ai") as HTMLSelectElement;
 const model = el("model") as HTMLInputElement;
 ai.value = values.ai || "bundled";
 model.value = values.model || "qwen2.5:3b";
+const consent = el("consent") as HTMLInputElement;
+const invite = el("invite") as HTMLInputElement;
+let member = (
+  (await chrome.storage.local.get("access")).access as
+    { host: string } | undefined
+)?.host;
+consent.checked = !!member && values.ai === "gemini";
+function account() {
+  el("account").textContent = member
+    ? "Connected to " + member
+    : "Ask the group owner for an invite.";
+  el("leave").hidden = !member;
+}
+account();
+el("join").onclick = async () => {
+  if (!consent.checked) {
+    el("connection").textContent =
+      "Read and accept the data sharing notice first.";
+    return;
+  }
+  try {
+    member = await connect(invite.value);
+    invite.value = "";
+    account();
+    el("connection").textContent = "Connected. Save profile to enable Gemini.";
+  } catch (error) {
+    el("connection").textContent =
+      error instanceof Error ? error.message : "Connection failed";
+  }
+};
+el("leave").onclick = async () => {
+  await chrome.storage.local.remove("access");
+  member = undefined;
+  consent.checked = false;
+  ai.value = "bundled";
+  account();
+  toggle();
+  const current = (await chrome.storage.local.get("profile")).profile as Record<
+    string,
+    string
+  >;
+  if (current)
+    await chrome.storage.local.set({ profile: { ...current, ai: "bundled" } });
+};
 function toggle() {
-  el("connect").hidden = ai.value === "bundled" || ai.value === "off";
+  el("shared").hidden = ai.value !== "gemini";
+
+  el("connect").hidden =
+    ai.value === "gemini" || ai.value === "bundled" || ai.value === "off";
   el("ollama").hidden = ai.value !== "ollama";
   el("connection").textContent =
     ai.value === "bundled"
@@ -211,6 +259,10 @@ el("pdf").onchange = async () => {
 form.oninput = () => (status.textContent = "Unsaved changes");
 form.onsubmit = async (e) => {
   e.preventDefault();
+  if (ai.value === "gemini" && (!member || !consent.checked)) {
+    status.textContent = "Connect an invite and accept data sharing first.";
+    return;
+  }
   const data = new FormData(form),
     qs = data.getAll("question"),
     as = data.getAll("answer");

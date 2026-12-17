@@ -68,6 +68,7 @@ try {
       },
       onChanged: { addListener() {} },
     };
+    window.chrome.permissions = { request: async () => true };
     window.chrome.tabs = { query: async () => [{ id: 1, url: location.href }] };
     window.chrome.scripting = {
       executeScript: async ({ func, args }) => [
@@ -346,6 +347,70 @@ try {
   await click("#workday");
   await ui.getByText(/Review the application\./).waitFor();
   assert.equal(await page.evaluate(() => window.submitted), undefined);
+  await ui.goto(root + "profile.html");
+  await ui.selectOption("#ai", "gemini");
+  const host = "https://applymate-ai.demo.workers.dev";
+  const code = "b".repeat(64);
+  let sessions = 0,
+    requests = 0;
+  await ui.route(host + "/session", async (route) => {
+    sessions++;
+    assert.equal(route.request().headers().authorization, "Bearer " + code);
+    await route.fulfill({ json: { ok: true } });
+  });
+  await ui.fill("#invite", host.slice(8) + ":" + code);
+  await ui.click("#join");
+  assert.equal(sessions, 0);
+  await ui.check("#consent");
+  await ui.click("#join");
+  await ui.getByText(/Connected to applymate/).waitFor();
+  await ui.click("button.primary");
+  await ui.getByText("Saved on this device").waitFor();
+  assert.equal(
+    await ui.evaluate(() =>
+      JSON.stringify(JSON.parse(localStorage.store).profile).includes(
+        "b".repeat(64),
+      ),
+    ),
+    false,
+  );
+  await ui.goto(root + "panel.html");
+  await ui.route(host + "/draft", async (route) => {
+    requests++;
+    const body = route.request().postDataJSON();
+    assert.equal(body.questions.length, 2);
+    assert.doesNotMatch(
+      JSON.stringify(body),
+      /asha@example|Mehta|resume.pdf|private@|bbbbbbbb/i,
+    );
+    if (requests > 1) {
+      await route.fulfill({ status: 429, json: { error: "Limit reached" } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        answers: body.questions.map((q) => ({
+          id: q.id,
+          answer: "My project involved TypeScript.",
+        })),
+      },
+    });
+  });
+  await page.setContent(
+    '<div class="job-description">Compiler engineer private@example.com</div><textarea aria-label="Why are you interested in this opportunity?"></textarea><textarea aria-label="What would you contribute to our compiler team?"></textarea><input aria-label="Email"><input aria-label="Passport number">',
+  );
+  await click("#fill");
+  await ui.waitForFunction(
+    () =>
+      [...document.querySelectorAll("small")].filter((e) =>
+        e.textContent.includes("Gemini draft"),
+      ).length === 2,
+  );
+  assert.equal(requests, 1);
+  assert.equal(await page.locator("textarea").first().inputValue(), "");
+  await click("#fill");
+  await ui.getByText(/using local drafts/).waitFor();
+  assert.equal(requests, 2);
   console.log("Passed");
 } finally {
   await ctx?.close();

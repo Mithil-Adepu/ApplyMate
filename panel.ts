@@ -1,3 +1,41 @@
+import { remote } from "./cloud";
+import { eligible, type Question } from "./protocol";
+type Pending = {
+  q: Question;
+  ready: () => boolean;
+  accept: (text: string) => void;
+  fallback: () => Promise<void>;
+};
+async function complete(
+  items: Pending[],
+  profile: Record<string, string>,
+  job: string,
+  signal: AbortSignal,
+) {
+  for (let i = 0; i < items.length && !signal.aborted; i += 8) {
+    const group = items.slice(i, i + 8).filter((x) => x.ready());
+    if (!group.length) continue;
+    try {
+      const answers = await remote(
+        profile,
+        job,
+        group.map((x) => x.q),
+        signal,
+      );
+      for (const item of group)
+        if (item.ready())
+          item.accept(answers.find((a) => a.id === item.q.id)?.answer || "");
+    } catch (e) {
+      if (signal.aborted) return;
+      intel.textContent =
+        (e instanceof Error ? e.message : "Gemini unavailable") +
+        " · using local drafts";
+      for (const item of items.slice(i))
+        if (item.ready()) await item.fallback();
+      return;
+    }
+  }
+}
 import { draft } from "./ai";
 import { nearest } from "./semantic";
 import { identify } from "./tracker";
@@ -88,6 +126,7 @@ function show(
   answers: Record<string, string>,
   job: string,
   signal: AbortSignal,
+  pending: Pending[],
 ) {
   const box = document.createElement("section"),
     title = document.createElement("div"),
@@ -151,23 +190,50 @@ function show(
         state.textContent = "Review";
         return;
       }
-      state.textContent = "Writing a local draft…";
-      try {
-        const value = await draft(
-          profile,
-          r.label,
-          job,
-          Math.min(1200, r.limit || 1200),
-          signal,
-        );
-        if (signal.aborted || area.value || touched) return;
-        area.value = value;
-        state.textContent = value
-          ? "AI draft · check facts"
-          : "More details needed";
-      } catch {
-        state.textContent = "Writer unavailable · check My profile";
+      const localDraft = async () => {
+        state.textContent = "Writing a local draft…";
+        try {
+          const value = await draft(
+            profile.ai === "gemini" ? { ...profile, ai: "bundled" } : profile,
+            r.label,
+            job,
+            Math.min(1200, r.limit || 1200),
+            signal,
+          );
+          if (signal.aborted || area.value || touched) return;
+          area.value = value;
+          state.textContent = value
+            ? "AI draft · check facts"
+            : "More details needed";
+        } catch {
+          state.textContent = "Writer unavailable · check My profile";
+        }
+      };
+      if (profile.ai !== "gemini") {
+        await localDraft();
+        return;
       }
+      if (!eligible(r.label)) {
+        state.textContent = "Review";
+        return;
+      }
+      state.textContent = "Preparing Gemini draft…";
+      pending.push({
+        q: {
+          id: r.index,
+          label: r.label,
+          limit: Math.min(1200, r.limit || 1200),
+        },
+        ready: () =>
+          !signal.aborted && !touched && !area.value && box.isConnected,
+        accept: (text) => {
+          area.value = text;
+          state.textContent = text
+            ? "Gemini draft · check facts"
+            : "More details needed";
+        },
+        fallback: localDraft,
+      });
     };
     let touched = false;
     area.oninput = () => {
@@ -261,13 +327,15 @@ async function start(
     if (mode === "fill") {
       intel.textContent =
         "MiniLM semantic search · " +
-        ((profile as any).ai === "off"
-          ? "Drafts off"
-          : (profile as any).ai === "ollama"
-            ? "Ollama"
-            : (profile as any).ai === "chrome"
-              ? "Chrome AI / SmolLM2"
-              : "SmolLM2");
+        ((profile as any).ai === "gemini"
+          ? "Shared Gemini"
+          : (profile as any).ai === "off"
+            ? "Drafts off"
+            : (profile as any).ai === "ollama"
+              ? "Ollama"
+              : (profile as any).ai === "chrome"
+                ? "Chrome AI / SmolLM2"
+                : "SmolLM2");
       if (!expectedTab)
         watch(
           tab,
@@ -284,6 +352,8 @@ async function start(
       : mode === "fill"
         ? "No supported fields found. Open the form directly."
         : "No matching résumé upload. Attach manually.";
+    const pending: Pending[] = [];
+    const signal = active.signal;
     for (const row of rows.sort(
       (a, b) =>
         Number(["Filled", "Existing"].includes(a.state)) -
@@ -296,8 +366,12 @@ async function start(
         profile as Record<string, string>,
         answers as Record<string, string>,
         job,
-        active.signal,
+        signal,
+        pending,
       );
+    queue = queue.then(() =>
+      complete(pending, profile as Record<string, string>, job, signal),
+    );
     return rows;
   } catch {
     status.textContent =

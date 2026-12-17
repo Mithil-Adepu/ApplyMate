@@ -2,9 +2,15 @@
 
 Fill recurring job application questions from a profile you keep in desktop Chrome. Open the application, click **Fill this page**, and review the results beside the form. You choose when to attach your résumé, continue to the next page, and submit.
 
-**0.3.0 beta · Chrome 120+ · No server, subscription, or API key required**
+**0.4.0 beta · Chrome 120+ · Local by default · Optional shared Gemini**
 
 [Download ApplyMate for Chrome](https://github.com/Mithil-Adepu/ApplyMate/archive/refs/heads/main.zip) · [Install](#install-in-chrome) · [Features](#features) · [Troubleshooting](#troubleshooting)
+
+## Shared Gemini for friends
+
+One owner can [deploy the Cloudflare Worker and generate private invites](server/README.md). Each friend installs ApplyMate, chooses **My profile → Answer intelligence → Shared Gemini**, pastes their invite, accepts the data sharing notice, clicks **Connect invite** and saves their profile. No personal Gemini keys are needed for members.
+
+Local matching runs first. Up to eight eligible unanswered questions are grouped per request. The panel labels Gemini drafts for review. A failed request or rate limit switches the remaining drafts to the bundled local model. Use **Disconnect** to return to local mode.
 
 ## Install in Chrome
 
@@ -69,7 +75,7 @@ The automated test uses a local Workday-style form with multiple employers and s
 | Review panel | Lists results and flags missing values, repeated fields, ambiguous choices and validation problems. Corrections made directly on the website do not update your profile. |
 | Workday support | Recognizes some Workday field identifiers, custom list options and separate month/year employment controls. Use **Additional history** to add employers and schools in display order. Expand all matching rows first when using single-page fill. The extension recognizes indexed groups on some forms. Check dates and complete any unsupported widgets. |
 | PDF import and attachment | Uses bundled PDF.js to read contact suggestions locally. The saved PDF is only offered for attachment through a separate action. |
-| Local drafting | Bundled SmolLM2, Chrome AI or Ollama drafts suggestions for review. Only exact matches are filled without reviewing the suggestion first. |
+| Local drafting | Shared Gemini, bundled SmolLM2, Chrome AI or Ollama drafts suggestions for review. Only exact matches are filled without reviewing the suggestion first. |
 | Application preferences | Store notice period, availability, preferred location, relocation, years of experience, school percentages and backlogs. |
 
 ### Current limits
@@ -89,7 +95,7 @@ Profile details, tracker entries, saved answers and the PDF are stored in the cu
 | `storage` | Keep your profile, PDF and answers locally. |
 | `sidePanel` | Show controls and review results next to the application. |
 
-The optional Ollama permission allows HTTP access to 127.0.0.1. ApplyMate targets port 11434. No ApplyMate backend is required. The extension bundles ONNX Runtime and enables local WebAssembly for inference.
+The optional Ollama permission allows HTTP access to 127.0.0.1. ApplyMate targets port 11434. Local mode works without a server. Shared Gemini requests optional HTTPS access to the specific workers.dev hostname in your invite. The code is saved in local Chrome storage. Only connect to a trusted host. Selected professional profile fields, unanswered questions and a job excerpt go to the Worker and Google. The PDF, saved answers, tracker and dedicated contact fields stay out of this request. Free text may still contain personal details. Google may use free-tier requests to improve products. See the [privacy and deployment notes](server/README.md). The extension bundles ONNX Runtime and enables local WebAssembly for inference.
 
 ## Troubleshooting
 

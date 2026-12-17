@@ -1,0 +1,18 @@
+{
+  "name": "applymate-ai",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "vars": {
+    "GEMINI_MODEL": "gemini-3.1-flash-lite",
+    "PER_USER_DAY": "20",
+    "GROUP_DAY": "100",
+    "PER_USER_MINUTE": "4"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "QUOTAS", "class_name": "Quota" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }]
+}
