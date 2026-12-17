@@ -14,6 +14,12 @@ With [Node.js 24](https://nodejs.org/) installed, open a terminal in the extract
 
 Use the same folder for future runs to retain invitations. Keep `.private/invites.json` private. Run `npm run setup -- --dry-run` to test packaging without signing in or publishing.
 
+## Keep your key in Cloudflare
+
+For a remote workspace, run `npx wrangler login --device --browser=false` and approve the displayed code using your own signed-in browser. Then run `npm run deploy -- --dashboard-key me friend1` with the complete list of aliases. This skips the local Gemini key check, deploys invitation hashes and leaves an existing Gemini secret unchanged. A new Worker will return a setup error until you add the key.
+
+Open Cloudflare Workers & Pages → applymate-ai → Settings → Variables and Secrets. Add a **Secret** named `GEMINI_API_KEY`, paste the key directly in Cloudflare and deploy the change. Keep your key out of chat. Verify with one synthetic test question before inviting others.
+
 ## Manual setup
 
 From the repository root, install dependencies and sign in to your Cloudflare account.

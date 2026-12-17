@@ -8,7 +8,10 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 const dry = process.argv.includes("--dry-run");
-const args = process.argv.slice(2).filter((s) => s !== "--dry-run");
+const dashboard = process.argv.includes("--dashboard-key");
+const args = process.argv
+  .slice(2)
+  .filter((s) => !["--dry-run", "--dashboard-key"].includes(s));
 if (
   !args.length ||
   args.length > 100 ||
@@ -19,12 +22,12 @@ if (
     "Provide unique aliases for everyone who should retain access, e.g. npm run deploy -- me alex",
   );
 const key = process.env.GEMINI_API_KEY?.trim();
-if (!dry && !key)
+if (!dry && !dashboard && !key)
   throw Error("Add GEMINI_API_KEY to the local .env file before deploying.");
 const defaults = JSON.parse(readFileSync("wrangler.json", "utf8")).vars;
 const model = process.env.GEMINI_MODEL || defaults.GEMINI_MODEL;
 if (!/^gemini-[a-z0-9.-]+$/.test(model)) throw Error("Invalid model");
-if (!dry) {
+if (!dry && !dashboard) {
   const check = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" + model,
     {
@@ -66,7 +69,11 @@ delete env.GEMINI_API_KEY;
 try {
   writeFileSync(
     secrets,
-    JSON.stringify({ GEMINI_API_KEY: dry ? "placeholder" : key, MEMBERS }),
+    JSON.stringify(
+      dashboard
+        ? { MEMBERS }
+        : { GEMINI_API_KEY: dry ? "placeholder" : key, MEMBERS },
+    ),
     { mode: 0o600, flag: "wx" },
   );
   const result = spawnSync(
