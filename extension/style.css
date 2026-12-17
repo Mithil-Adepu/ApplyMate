@@ -1,0 +1,158 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #163e35;
+  background: #f4f6f2;
+  font: 15px/1.5 system-ui;
+}
+header,
+footer,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  background: white;
+  padding: 16px 5%;
+  font-weight: 750;
+  font-size: 20px;
+  letter-spacing: -0.7px;
+  border-bottom: 1px solid #dae4dd;
+}
+img {
+  width: 34px;
+}
+small {
+  margin-left: auto;
+  letter-spacing: 1.5px;
+  font-size: 11px;
+}
+main {
+  max-width: 780px;
+  margin: auto;
+  padding: 30px 20px;
+}
+h1,
+h2,
+p {
+  margin: 0 0 14px;
+}
+h1 {
+  letter-spacing: -1.4px;
+  font-size: 34px;
+}
+h2 {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+}
+p {
+  color: #51685f;
+  font-size: 14px;
+}
+section,
+footer {
+  border: 1px solid #dce5df;
+  padding: 24px;
+  background: white;
+  border-radius: 18px;
+  margin: 18px 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
+  gap: 16px;
+}
+label {
+  font-weight: 550;
+  font-size: 14px;
+  display: block;
+}
+input,
+textarea,
+select {
+  display: block;
+  background: #fafbf9;
+  border: 1px solid #cedbd3;
+  border-radius: 8px;
+  padding: 10px;
+  font: 15px system-ui;
+  width: 100%;
+  margin: 5px 0;
+  color: #133b32;
+}
+textarea {
+  min-height: 106px;
+  resize: vertical;
+}
+button {
+  cursor: pointer;
+  font: 600 14px system-ui;
+  padding: 10px 14px;
+  color: #133b32;
+  background: #eef4ef;
+  border: 0;
+  border-radius: 10px;
+}
+button:hover {
+  filter: brightness(0.94);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.primary {
+  background: #153f35;
+  color: white;
+  padding: 13px 20px;
+  margin-left: auto;
+}
+footer {
+  position: sticky;
+  bottom: 8px;
+  box-shadow: 0 4px 22px #133b3212;
+  padding: 14px;
+  flex-wrap: wrap;
+}
+.panel header button {
+  margin-left: auto;
+}
+.panel main {
+  padding: 22px 16px;
+}
+.panel h1 {
+  font-size: 26px;
+}
+.panel section {
+  padding: 14px;
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.panel main > button {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.panel section button {
+  margin: 8px 6px 0 0;
+}
+.panel small {
+  color: #94702b;
+}
+.panel .ok {
+  color: #107753;
+}
+[role="status"] {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.wide {
+  grid-column: 1/-1;
+}
+fieldset {
+  border: 0;
+  border-top: 1px solid #dae4dd;
+  margin: 16px 0;
+  padding: 12px 0;
+}

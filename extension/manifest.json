@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "ApplyMate",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "description": "Fill job applications from your local profile. Review every page before you submit.",
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Open ApplyMate" },
+  "side_panel": { "default_path": "panel.html" },
+  "options_page": "profile.html",
+  "icons": { "128": "icon.png" }
+}

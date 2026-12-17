@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>My profile · ApplyMate</title
+  ><link rel="stylesheet" href="style.css" />
+  <body>
+    <header>
+      <img src="icon.png" alt="" />ApplyMate <small>LOCAL PROFILE</small>
+    </header>
+    <main>
+      <h1>My profile</h1>
+      <p>
+        Enter your details once. Leave anything blank to handle it yourself.
+        Changes stay in this Chrome profile until you remove them.
+      </p>
+      <form>
+        <section>
+          <h2>Résumé</h2>
+          <p>
+            Choose a text-based PDF up to 5 MB. Check the suggested contact
+            details before saving. Attach it separately on each application.
+          </p>
+          <input type="file" accept="application/pdf" id="pdf" />
+          <p id="filename"></p>
+          <button type="button" id="remove">Remove PDF</button>
+        </section>
+        <div id="fields"></div>
+        <section>
+          <h2>Saved answers</h2>
+          <p>
+            Reuse your wording when the same question appears. Include any units
+            in the question.
+          </p>
+          <div id="answers"></div>
+          <button type="button" id="add">+ Add answer</button>
+        </section>
+        <footer>
+          <button type="button" id="erase">Clear profile</button
+          ><span role="status"></span
+          ><button class="primary">Save profile</button>
+        </footer>
+      </form>
+    </main>
+    <script type="module" src="profile.js"></script>
+  </body>
+</html>

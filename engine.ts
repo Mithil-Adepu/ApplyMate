@@ -1,0 +1,425 @@
+export type Result = {
+  label: string;
+  state: string;
+  index: number;
+  editable?: boolean;
+};
+export type Request = {
+  mode: "fill" | "attach" | "focus" | "apply";
+  profile?: Record<string, string>;
+  answers?: Record<string, string>;
+  resume?: { name: string; data: string };
+  index?: number;
+  label?: string;
+  value?: string;
+};
+// This function runs in Chrome's isolated world. Keep all helpers inside it.
+export async function run(req: Request): Promise<Result[]> {
+  const norm = (s: string) =>
+    s
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const visible = (e: HTMLElement) =>
+    !!e.getClientRects().length &&
+    getComputedStyle(e).visibility === "visible" &&
+    !e.closest("[inert],[aria-hidden=true],[hidden]");
+  const safeChoice = (e: HTMLElement) =>
+    !e.closest(
+      "a,button:not([type=button]),input[type=submit],[aria-disabled=true],:disabled",
+    );
+  const query = (root: ParentNode, s: string) =>
+    Array.from(root.querySelectorAll<HTMLElement>(s));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const results: Result[] = [];
+  const p = req.profile || {};
+  const rules: Record<string, string> = {
+    first: "first name|given name|legal name first name",
+    last: "last name|family name|surname|legal name last name",
+    full: "full name|name|your name|legal name|candidate name",
+    email:
+      "email|email address|e mail|e mail address|your email|email id|confirm email",
+    phone:
+      "phone|phone number|mobile|mobile number|contact number|telephone|mobile phone|cell phone",
+    code: "country phone code|phone country code|calling code|dial code",
+    country: "country|country region|country of residence|current country",
+    city: "city|current city|town|city or town|city town|location city",
+    state: "state|state province|province|region",
+    zip: "zip|postal code|zip code|pin code|pincode|zip postal code",
+    address: "address line 1|street address|address line one",
+    github: "github|github url|github profile|github link",
+    linkedin:
+      "linkedin|linkedin profile|linkedin url|linkedin profile url|linkedin link",
+    portfolio: "website|portfolio|portfolio url|personal website",
+    school:
+      "school|school or university|college|university|college name|institution name|school name",
+    degree: "degree|degree type",
+    major: "major|field of study|discipline|branch",
+    grad: "graduation year|year of graduation|year of passing",
+    cgpa: "cgpa|current cgpa",
+    title: "job title|current job title|position title",
+    company: "company|company name|employer|current company|current employer",
+    location: "work location",
+    duties: "role description|job description|responsibilities",
+    start: "start date|from",
+    end: "end date|to",
+    skills: "technical skills|skills",
+    projects: "projects|describe your projects",
+    bio: "tell us about yourself|tell me about yourself|about yourself",
+  };
+  const aliases = new Map(
+    Object.entries(rules).flatMap(([k, v]) =>
+      v.split("|").map((a) => [a, k] as const),
+    ),
+  );
+  const locked =
+    /\b(password|passcode|ssn|login|security code|one time|confirm identity|authorize|sign in|log in|captcha|verification|otp|consent|agree|certify|acknowledge|signature|gender|race|ethnicity|disability|veteran|sexual|religion|nationality|citizenship|authorized|authorised|authorization|sponsorship|visa|birth|social security|aadhaar|passport|criminal|privacy|terms|declaration)\b/;
+  const nodes = query(
+    document,
+    "input,textarea,select,[role=combobox],[role=listbox][tabindex],button[aria-haspopup=listbox],[role=radio],[role=checkbox]",
+  ).filter(
+    (e) =>
+      !e.matches(
+        "[type=hidden],[type=button]:not([aria-haspopup]),[type=submit],[type=reset],[type=image],:disabled,[aria-disabled=true],[readonly]",
+      ) &&
+      (visible(e) || e.matches("input[type=file]")) &&
+      !e.querySelector("input,textarea,select"),
+  );
+  const seen = new Set<unknown>(),
+    used = new Set<string>();
+  const auth = query(
+    document,
+    'input[type=password],iframe[src*="recaptcha/api2/bframe"],iframe[src*="hcaptcha"][title*="challenge"]',
+  ).some(visible);
+  if (auth)
+    return [
+      {
+        label: "Complete sign-in or verification in the page, then fill again.",
+        index: -1,
+        state: "Manual",
+      },
+    ];
+  for (const [index, e] of nodes.entries()) {
+    if (req.index !== undefined && index !== req.index) continue;
+    const input = e as HTMLInputElement;
+    const radio = e.matches("[role=radio],[type=radio]");
+    const group = e.closest(
+      '[role=radiogroup],fieldset,[role=listitem],[data-automation-id^="formField-"],[data-params]',
+    );
+    const ids = (node: Element) =>
+      (node.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.innerText || "")
+        .join(" ")
+        .trim();
+    const heading =
+      group?.querySelector<HTMLElement>(
+        "legend,[role=heading],label:not(:has(input))",
+      )?.innerText || "";
+    const caption = input.labels?.[0]?.cloneNode(true) as
+      HTMLElement | undefined;
+    caption
+      ?.querySelectorAll("select,textarea,input,button")
+      .forEach((child) => child.remove());
+    const google = e
+      .closest("[role=listitem]")
+      ?.querySelector<HTMLElement>("[role=heading]")?.innerText;
+    const raw =
+      (radio &&
+        group &&
+        (ids(group) || group.getAttribute("aria-label") || heading)) ||
+      caption?.textContent?.trim() ||
+      google ||
+      ids(e) ||
+      e.getAttribute("aria-label") ||
+      heading ||
+      input.placeholder ||
+      input.name ||
+      e.dataset.automationId ||
+      e.id ||
+      "";
+    const label =
+      raw
+        .replace(/\s+/g, " ")
+        .replace(/\s*\*\s*$/, "")
+        .trim()
+        .slice(0, 300) || "Unlabelled field";
+    const key = norm(label).replace(/ required$/, "");
+    const report = (state: string, editable = false) =>
+      results.push({ label, index, state, editable });
+    if (req.label && label !== req.label) {
+      report("Page changed");
+      continue;
+    }
+    if (req.mode === "focus") {
+      e.scrollIntoView({ block: "center" });
+      e.focus();
+      break;
+    }
+    if (input.type === "file") {
+      if (
+        !/\b(resume|cv|résumé|curriculum vitae)\b/i.test(
+          label + " " + e.dataset.automationId,
+        ) ||
+        /cover letter/i.test(label)
+      ) {
+        if (req.mode === "fill") report("Manual");
+        continue;
+      }
+      if (input.files?.length) {
+        report("Already attached");
+        continue;
+      }
+      if (req.mode === "attach" && req.resume) {
+        if (!visible(e) && !input.labels?.length) {
+          report("Attach manually");
+          continue;
+        }
+        if (
+          !confirm(
+            "Attach " +
+              req.resume.name +
+              " to " +
+              location.hostname +
+              " (" +
+              label +
+              ")? This may upload immediately.",
+          )
+        )
+          break;
+        const dt = new DataTransfer();
+        dt.items.add(
+          new File(
+            [
+              Uint8Array.from(atob(req.resume.data.split(",")[1]), (c) =>
+                c.charCodeAt(0),
+              ),
+            ],
+            req.resume.name,
+            { type: "application/pdf" },
+          ),
+        );
+        input.files = dt.files;
+        for (const type of ["input", "change"])
+          input.dispatchEvent(new Event(type, { bubbles: true }));
+        report("Attachment selected");
+        break;
+      }
+      report("Use Attach résumé");
+      continue;
+    }
+    if (req.mode === "attach") continue;
+    const choice = e.matches(
+      "[role=combobox],[role=listbox],[aria-haspopup=listbox]",
+    );
+    const text = e.matches(
+      "textarea,input:is([type=text],[type=email],[type=url],[type=tel],[type=number],[type=month],:not([type]))",
+    );
+    if (radio) {
+      const id = input.name || group || e;
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    if (
+      locked.test(key) ||
+      input.autocomplete === "one-time-code" ||
+      input.type === "password" ||
+      !key ||
+      label === "Unlabelled field" ||
+      (!radio && !choice && !text && !(e instanceof HTMLSelectElement))
+    ) {
+      report("Manual");
+      continue;
+    }
+    const select = e instanceof HTMLSelectElement;
+    const placeholder =
+      /^(select|choose|please select|select one|select an option|choose an option)?$/;
+    if (
+      !radio &&
+      (select
+        ? input.value
+        : choice
+          ? !placeholder.test(norm(input.value || e.innerText || ""))
+          : input.value)
+    ) {
+      report("Existing");
+      continue;
+    }
+    const workday = e.closest<HTMLElement>(
+      '[data-automation-id^="formField-"]',
+    );
+    const wdKey = workday?.dataset.automationId?.slice(10) || "";
+    const wd: Record<string, string> = {
+      legalNameSection_firstName: "first",
+      legalNameSection_lastName: "last",
+      addressLine1: "address",
+      countryRegion: "state",
+      postalCode: "zip",
+      phoneNumber: "phone",
+      schoolName: "school",
+      fieldOfStudy: "major",
+      jobTitle: "title",
+      companyName: "company",
+      roleDescription: "duties",
+    };
+    const field =
+      aliases.get(key) || (Object.hasOwn(wd, wdKey) ? wd[wdKey] : undefined);
+    const saved = Object.entries(req.answers || {}).find(
+      ([q]) => norm(q) === key,
+    )?.[1];
+    const wdDate = e.closest<HTMLElement>(
+      '[data-automation-id="formField-startDate"],[data-automation-id="formField-endDate"]',
+    );
+    const dateKey = wdDate?.dataset.automationId?.includes("startDate")
+      ? "start"
+      : "end";
+    const part = e.dataset.automationId?.match(
+      /^dateSection(Year|Month)-input$/,
+    )?.[1];
+    const date =
+      wdDate && part && /^\d{4}-(0[1-9]|1[0-2])$/.test(p[dateKey])
+        ? p[dateKey].split("-")[part === "Year" ? 0 : 1]
+        : "";
+    if (date && used.has(dateKey + part)) {
+      report("Repeated date");
+      continue;
+    }
+    if (date) used.add(dateKey + part);
+    const val =
+      req.value ||
+      date ||
+      saved ||
+      (field === "full" && p.first && p.last
+        ? p.first + " " + p.last
+        : field
+          ? p[field]
+          : "");
+    if (
+      !val ||
+      (["start", "end"].includes(field || "") &&
+        input.type !== "month" &&
+        !saved &&
+        !date &&
+        !req.value)
+    ) {
+      report("Review", text && !choice);
+      continue;
+    }
+    if (!date && field && used.has(field) && !saved && !req.value) {
+      report("Repeated field");
+      continue;
+    }
+    if (field && !date) used.add(field);
+    try {
+      if (radio) {
+        const options = nodes.filter(
+          (o) =>
+            o.matches("[role=radio],[type=radio]") &&
+            (input.name
+              ? (o as HTMLInputElement).name === input.name
+              : group?.contains(o)),
+        );
+        if (
+          options.some(
+            (o) =>
+              (o as HTMLInputElement).checked ||
+              o.getAttribute("aria-checked") === "true",
+          )
+        ) {
+          report("Existing");
+          continue;
+        }
+        const match = options.filter(
+          (o) =>
+            norm(
+              o.getAttribute("aria-label") ||
+                (o as HTMLInputElement).labels?.[0]?.innerText ||
+                o.innerText,
+            ) === norm(val),
+        );
+        if (match.length !== 1 || !safeChoice(match[0])) {
+          report("Check options");
+          continue;
+        }
+        match[0].click();
+        report("Check selection");
+        continue;
+      }
+      let value = val;
+      if (select) {
+        const matches = Array.from(e.options).filter(
+          (o) => !o.disabled && norm(o.text) === norm(val),
+        );
+        if (matches.length !== 1) {
+          report("Check options");
+          continue;
+        }
+        value = matches[0].value;
+      }
+      if (choice && !select) {
+        if (!safeChoice(e)) {
+          report("Manual");
+          continue;
+        }
+        e.click();
+        if (text) {
+          Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )!.set!.call(e, val);
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        let found = false;
+        for (let i = 0; i < 10; i++) {
+          await wait(125);
+          const root = document.getElementById(
+            e.getAttribute("aria-controls") || "",
+          );
+          const options = query(
+            root || document,
+            "[role=option],[data-automation-id=promptOption]",
+          ).filter(
+            (o) =>
+              visible(o) &&
+              safeChoice(o) &&
+              norm(o.innerText || o.getAttribute("aria-label") || "") ===
+                norm(val),
+          );
+          if (options.length === 1) {
+            options[0].click();
+            found = true;
+            break;
+          }
+        }
+        if (!found)
+          e.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          );
+        report(found ? "Check selection" : "Choose manually");
+        continue;
+      }
+      if (input.maxLength >= 0 && value.length > input.maxLength) {
+        report("Too long");
+        continue;
+      }
+      const proto = select
+        ? HTMLSelectElement.prototype
+        : e instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(e, value);
+      for (const type of ["input", "change"])
+        e.dispatchEvent(new Event(type, { bubbles: true }));
+      await wait(20);
+      report(
+        e.isConnected && input.value === value && input.validity.valid
+          ? "Filled"
+          : "Check entry",
+      );
+    } catch {
+      report("Review");
+    }
+  }
+  return results;
+}

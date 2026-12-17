@@ -1,0 +1,12 @@
+ApplyMate 0.1.0 | Desktop Chrome beta
+
+1. Extract the ZIP into a folder you will keep. Open chrome://extensions
+2. Enable Developer mode. Click Load unpacked and choose the folder containing manifest.json.
+3. Pin ApplyMate using the puzzle icon. Click ApplyMate, then My profile. Enter your details, check any imported PDF suggestions and save.
+4. Open a trusted HTTPS application directly. Sign in yourself. Click the toolbar icon and Fill this page. If the panel is already open on a different site, close it and click the icon again.
+5. Review fields on the page. Locate jumps to a field. For an unanswered text question, Use once inserts text. Save answer stores it for future matching questions across sites. Only save answers that apply everywhere.
+6. Attach résumé separately and confirm the destination. Check that the site received the file. Click Next yourself and repeat on each page. Review everything before submitting.
+
+Local Chrome storage holds your profile, saved answers and PDF without extra encryption. Use a separate Chrome profile per person. Clear profile removes saved data. Never store passwords, verification codes, government IDs or other secrets here. Sites may collect entries and uploads immediately. This extension has no application server. Optional Draft locally uses Chrome's built-in LanguageModel API on supported devices and may need a model download. Check all drafts.
+
+Early beta. English labels and one education and employment record. Repeated sections, embedded forms, custom controls, uploads and some Workday pages may need manual input. No account creation, CAPTCHA handling, automatic navigation or submission. No automatic updates. Managed browsers may prevent installation.
