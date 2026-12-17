@@ -8,7 +8,13 @@ One group owner runs these steps. Friends install the normal Chrome extension an
 - The Worker name defaults to `applymate-ai`. If that name is already in use in your account, change `name` in [wrangler.json](../wrangler.json) before deploying to avoid replacing another service.
 - Use Node.js 24 and npm in a private checkout. Keep your Gemini key, private invites and Cloudflare credentials off GitHub and out of chat.
 
-## Set up once
+## Guided setup
+
+With [Node.js 24](https://nodejs.org/) installed, open a terminal in the extracted project folder and run `npm run setup`. The wizard installs dependencies if needed, asks for optional friend aliases, opens Cloudflare authorization and prompts for the Gemini key with typing hidden. It checks the selected model, deploys the Worker and verifies the owner invite against the live session endpoint. This check does not send an application to Google.
+
+Use the same folder for future runs to retain invitations. Keep `.private/invites.json` private. Run `npm run setup -- --dry-run` to test packaging without signing in or publishing.
+
+## Manual setup
 
 From the repository root, install dependencies and sign in to your Cloudflare account.
 

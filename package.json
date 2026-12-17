@@ -6,7 +6,8 @@
     "test": "npm run build && npm run test:worker && node test.mjs",
     "build": "tsc && node build.mjs",
     "deploy": "node --env-file-if-exists=.env server/deploy.mjs",
-    "test:worker": "tsc -p server && node server/test.mjs"
+    "test:worker": "tsc -p server && node server/test.mjs",
+    "setup": "node server/setup.mjs"
   },
   "keywords": [],
   "author": "",
