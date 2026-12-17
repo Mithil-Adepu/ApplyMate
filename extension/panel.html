@@ -11,7 +11,33 @@
     <main>
       <h1>Application</h1>
       <p id="summary"></p>
+      <div id="duplicate"></div>
+      <button id="track">Track this application</button>
+      <details>
+        <summary>Applications (<span id="count">0</span>)</summary>
+        <div id="list"></div>
+      </details>
+      <p id="intel"></p>
+      <label
+        ><input
+          type="checkbox"
+          id="resumeWatch"
+          style="display: inline; width: auto"
+          checked
+        />
+        Resume after I verify</label
+      >
+      <label
+        ><input
+          type="checkbox"
+          id="continue"
+          style="display: inline; width: auto"
+        />
+        Fill new steps on this site</label
+      >
+      <p id="watch"></p>
       <button class="primary" id="fill">Fill this page</button>
+      <button id="applyAll" hidden>Insert all reviewed answers</button>
       <button id="attach">Attach résumé</button>
       <p>
         Use only on trusted sites. Sites can save entries immediately. Review,

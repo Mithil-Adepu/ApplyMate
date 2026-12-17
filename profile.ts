@@ -1,4 +1,4 @@
-export {};
+import { setup } from "./ai";
 const el = (id: string) => document.getElementById(id)!;
 const status = document.querySelector("[role=status]")!;
 const form = document.querySelector("form")!;
@@ -26,6 +26,16 @@ const groups = {
     zip: "Postal code",
     address: "Street address",
   },
+  "Application preferences": {
+    notice: "Notice period (days)",
+    experience: "Total experience (years)",
+    preferred: "Preferred location",
+    relocate: "Willing to relocate (Yes / No)",
+    available: "Available start date (YYYY-MM-DD)",
+    tenth: "Class 10 percentage",
+    twelfth: "Class 12 percentage",
+    backlogs: "Active backlogs",
+  },
   Education: {
     school: "College / university",
     degree: "Degree",
@@ -44,6 +54,7 @@ const groups = {
   "Skills and projects": {
     skills: "*Technical skills",
     projects: "*Projects and outcomes",
+    achievements: "*Achievements and leadership examples",
     bio: "*Tell us about yourself",
   },
 };
@@ -68,6 +79,53 @@ for (const [title, group] of Object.entries(groups)) {
   for (const [k, n] of Object.entries(group))
     field(section.querySelector("div")!, k, n);
   el("fields").append(section);
+}
+const ai = el("ai") as HTMLSelectElement;
+const model = el("model") as HTMLInputElement;
+ai.value = values.ai || "chrome";
+model.value = values.model || "qwen2.5:3b";
+function toggle() {
+  el("ollama").hidden = ai.value !== "ollama";
+  el("connection").textContent =
+    ai.value === "chrome"
+      ? "Chrome may download several GB on supported devices."
+      : "";
+}
+ai.onchange = toggle;
+toggle();
+el("connect").onclick = async () => {
+  el("connection").textContent = "Connecting…";
+  try {
+    el("connection").textContent =
+      (await setup(ai.value, model.value.trim())) +
+      ". Save profile to keep this choice.";
+  } catch (e) {
+    el("connection").textContent =
+      e instanceof Error ? e.message : "Check your local model";
+  }
+};
+function historyRow(kind: string, record: Record<string, string> = {}) {
+  const box = document.createElement("fieldset");
+  box.dataset.kind = kind;
+  const legend = document.createElement("legend");
+  legend.textContent = kind === "jobs" ? "Employer" : "School";
+  box.append(legend);
+  for (const [k, n] of Object.entries(
+    kind === "jobs" ? groups["Most recent experience"] : groups.Education,
+  )) {
+    field(box, "extra-" + k, n, record[k] || "");
+  }
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove";
+  remove.onclick = () => box.remove();
+  box.append(remove);
+  el("history").append(box);
+}
+for (const kind of ["jobs", "schools"]) {
+  for (const record of JSON.parse(values[kind] || "[]"))
+    historyRow(kind, record);
+  el(kind.slice(0, -1)).onclick = () => historyRow(kind);
 }
 function add(q = "", a = "") {
   const box = document.createElement("fieldset");
@@ -149,6 +207,20 @@ form.onsubmit = async (e) => {
   const data = new FormData(form),
     qs = data.getAll("question"),
     as = data.getAll("answer");
+  for (const kind of ["jobs", "schools"]) {
+    const records = Array.from(
+      document.querySelectorAll('[data-kind="' + kind + '"]'),
+      (box) =>
+        Object.fromEntries(
+          Array.from(
+            box.querySelectorAll<HTMLInputElement>("input,textarea"),
+            (i) => [i.name.slice(6), i.value.trim()],
+          ),
+        ),
+    );
+    data.set(kind, JSON.stringify(records));
+  }
+  for (const k of [...data.keys()]) if (k.startsWith("extra-")) data.delete(k);
   data.delete("question");
   data.delete("answer");
   const answers = Object.fromEntries(
@@ -168,7 +240,11 @@ form.onsubmit = async (e) => {
   }
 };
 el("erase").onclick = async () => {
-  if (confirm("Delete all profile details, saved answers and PDF?")) {
+  if (
+    confirm(
+      "Delete all profile details, saved answers PDF and application tracker?",
+    )
+  ) {
     await chrome.storage.local.clear();
     location.reload();
   }

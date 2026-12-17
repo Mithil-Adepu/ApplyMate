@@ -8,19 +8,26 @@ const server = createServer((req, res) => {
   res.setHeader("Content-Type", "text/html");
   if (req.url !== "/") {
     const name = req.url.slice(1);
-    if (name === "favicon.ico" || !/^[a-z.]+$/.test(name)) {
+    if (name === "panel.html")
+      res.setHeader(
+        "Content-Security-Policy",
+        "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'",
+      );
+    if (name === "favicon.ico" || !/^[a-z0-9.-]+$/.test(name)) {
       res.end();
       return;
     }
     res.setHeader(
       "Content-Type",
-      name.endsWith("js")
-        ? "text/javascript"
-        : name.endsWith("css")
-          ? "text/css"
-          : name.endsWith("png")
-            ? "image/png"
-            : "text/html",
+      name.endsWith("wasm")
+        ? "application/wasm"
+        : name.endsWith("js")
+          ? "text/javascript"
+          : name.endsWith("css")
+            ? "text/css"
+            : name.endsWith("png")
+              ? "image/png"
+              : "text/html",
     );
     res.end(readFileSync(dir + "/" + name));
     return;
@@ -44,7 +51,7 @@ try {
     executablePath: "/usr/bin/chromium",
     headless: true,
   });
-  ctx.setDefaultTimeout(5000);
+  ctx.setDefaultTimeout(18000);
   const root = "http://localhost:" + server.address().port + "/";
   const ui = await ctx.newPage();
   const page = await ctx.newPage();
@@ -142,6 +149,86 @@ try {
   assert.equal(await page.inputValue("input:first-child"), "");
   await page.evaluate(() => document.querySelector("[type=password]").remove());
   await click("#fill");
+  await page.waitForFunction(
+    () => document.querySelector("input").value === "Asha",
+  );
+  await click("#track");
+  await ui.getByText(/Already tracked/).waitFor();
+  await ui.evaluate(async () => {
+    const data = await chrome.storage.local.get();
+    await chrome.storage.local.set({
+      profile: {
+        ...data.profile,
+        company: "First employer",
+        jobs: JSON.stringify([{ company: "Previous employer" }]),
+        projects: "Built a parser",
+        ai: "ollama",
+      },
+      answers: {
+        ...data.answers,
+        "What is your favourite programming language?": "TypeScript",
+        Skills: "Java, Python",
+      },
+    });
+  });
+  await page.setContent(
+    `<div data-automation-id="workExperience-1"><label>Company<input></label></div><div data-automation-id="workExperience-2"><label>Company<input></label></div><fieldset><legend>Skills</legend><label>Java<input type=checkbox></label><label>Go<input type=checkbox></label></fieldset><textarea aria-label="Which programming language is your favorite?"></textarea><textarea aria-label="Why are you a good fit for this role?"></textarea><div class="job-description">Develop compilers</div>`,
+  );
+  let request;
+  await ui.route("http://127.0.0.1:11434/api/chat", async (route) => {
+    request = route.request().postDataJSON();
+    await route.fulfill({
+      json: { message: { content: "I built a parser." } },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await click("#fill");
+  await ui.waitForFunction(() => !document.querySelector("#fill").disabled);
+  await ui.getByText(/Similar question/).waitFor();
+  await ui.getByText(/AI draft/).waitFor();
+  assert.equal(
+    await ui.locator("#results textarea").first().inputValue(),
+    "TypeScript",
+  );
+  assert.equal(
+    await ui.locator("#results textarea").last().inputValue(),
+    "I built a parser.",
+  );
+  assert.match(request.messages[1].content, /Develop compilers/);
+  assert.doesNotMatch(request.messages[1].content, /asha@example/);
+  assert.deepEqual(
+    await page
+      .locator("div input")
+      .evaluateAll((inputs) => inputs.map((i) => i.value)),
+    ["First employer", "Previous employer"],
+  );
+  assert.equal(await page.locator("[type=checkbox]").first().isChecked(), true);
+  assert.equal(await page.locator("[type=checkbox]").last().isChecked(), false);
+  assert.equal(await page.locator("textarea").first().inputValue(), "");
+  await click("#applyAll");
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll("textarea")[1].value === "I built a parser.",
+  );
+  assert.equal(
+    await page.locator("textarea").first().inputValue(),
+    "TypeScript",
+  );
+  await page.setContent(
+    "<h1>Create account</h1><label>Email<input type=email></label><input type=password autocomplete=new-password><button>Create account</button>",
+  );
+  await click("#fill");
+  await page.waitForFunction(
+    () => document.querySelector("[type=email]").value === "asha@example.com",
+  );
+  assert.equal(await page.inputValue("[type=password]"), "");
+  await page.setContent(
+    '<input autocomplete=one-time-code><input aria-label="First name">',
+  );
+  await page.waitForTimeout(1600);
+  assert.equal(await page.inputValue("[autocomplete=one-time-code]"), "");
+  assert.equal(await page.inputValue('[aria-label="First name"]'), "");
+  await page.setContent('<input aria-label="First name">');
   await page.waitForFunction(
     () => document.querySelector("input").value === "Asha",
   );

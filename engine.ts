@@ -3,6 +3,9 @@ export type Result = {
   state: string;
   index: number;
   editable?: boolean;
+  limit?: number;
+  job?: string;
+  source?: string;
 };
 export type Request = {
   mode: "fill" | "attach" | "focus" | "apply";
@@ -34,7 +37,41 @@ export async function run(req: Request): Promise<Result[]> {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const results: Result[] = [];
   const p = req.profile || {};
+  const job = [
+    document.title,
+    document.querySelector<HTMLElement>(
+      '[data-automation-id="jobPostingDescription"],#job-description,.job-description,[data-testid="jobDescription"],.posting-page .section-wrapper,.job__description',
+    )?.innerText,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 2500);
+  const records: Record<string, string>[] = [p, ...JSON.parse(p.jobs || "[]")];
+  const education: Record<string, string>[] = [
+    p,
+    ...JSON.parse(p.schools || "[]"),
+  ];
+  const jobs = new Set([
+    "title",
+    "company",
+    "location",
+    "duties",
+    "start",
+    "end",
+  ]);
+  const schools = new Set(["school", "degree", "major", "grad", "cgpa"]);
   const rules: Record<string, string> = {
+    notice:
+      "notice period in days|notice period days|how many days is your notice period",
+    experience:
+      "total experience in years|total years of experience|years of professional experience",
+    preferred: "preferred location|preferred work location",
+    relocate:
+      "willing to relocate|are you willing to relocate|open to relocation",
+    available: "available start date|earliest start date|date available",
+    tenth: "10th percentage|class 10 percentage",
+    twelfth: "12th percentage|class 12 percentage",
+    backlogs: "active backlogs|number of active backlogs",
     first: "first name|given name|legal name first name",
     last: "last name|family name|surname|legal name last name",
     full: "full name|name|your name|legal name|candidate name",
@@ -59,7 +96,8 @@ export async function run(req: Request): Promise<Result[]> {
     grad: "graduation year|year of graduation|year of passing",
     cgpa: "cgpa|current cgpa",
     title: "job title|current job title|position title",
-    company: "company|company name|employer|current company|current employer",
+    company:
+      "company|organization|company name|employer|current company|current employer",
     location: "work location",
     duties: "role description|job description|responsibilities",
     start: "start date|from",
@@ -74,7 +112,7 @@ export async function run(req: Request): Promise<Result[]> {
     ),
   );
   const locked =
-    /\b(password|passcode|ssn|login|security code|one time|confirm identity|authorize|sign in|log in|captcha|verification|otp|consent|agree|certify|acknowledge|signature|gender|race|ethnicity|disability|veteran|sexual|religion|nationality|citizenship|authorized|authorised|authorization|sponsorship|visa|birth|social security|aadhaar|passport|criminal|privacy|terms|declaration)\b/;
+    /\b(password|passcode|pan number|tax id|financial|bank|ethnic|racial|veterans|disabilities|pronouns|orientation|permission|legally|eligible to work|sponsor|sponsored|work permit|ssn|login|security code|one time|confirm identity|authorize|sign in|log in|captcha|verification|otp|consent|agree|certify|acknowledge|signature|gender|race|ethnicity|disability|veteran|sexual|religion|nationality|citizenship|authorized|authorised|authorization|sponsorship|visa|birth|social security|aadhaar|passport|criminal|privacy|terms|declaration)\b/;
   const nodes = query(
     document,
     "input,textarea,select,[role=combobox],[role=listbox][tabindex],button[aria-haspopup=listbox],[role=radio],[role=checkbox]",
@@ -90,9 +128,19 @@ export async function run(req: Request): Promise<Result[]> {
     used = new Set<string>();
   const auth = query(
     document,
-    'input[type=password],iframe[src*="recaptcha/api2/bframe"],iframe[src*="hcaptcha"][title*="challenge"]',
+    'input[type=password],input[autocomplete=one-time-code],iframe[src*="challenges.cloudflare.com"],iframe[src*="recaptcha/api2/bframe"],iframe[src*="hcaptcha"][title*="challenge"]',
   ).some(visible);
-  if (auth)
+  const registration =
+    auth &&
+    req.mode === "fill" &&
+    query(document, "input[type=password]").some(visible) &&
+    (query(document, "input[autocomplete=new-password]").some(visible) ||
+      query(document, "h1,h2,legend").some(
+        (h) =>
+          visible(h) &&
+          /create (?:an |your )?account|sign up|register/i.test(h.innerText),
+      ));
+  if (auth && !registration)
     return [
       {
         label: "Complete sign-in or verification in the page, then fill again.",
@@ -100,6 +148,13 @@ export async function run(req: Request): Promise<Result[]> {
         state: "Manual",
       },
     ];
+  if (registration)
+    results.push({
+      label:
+        "Check registration details. Use Chrome for passwords and confirm creation yourself.",
+      state: "Registration",
+      index: -1,
+    });
   for (const [index, e] of nodes.entries()) {
     if (req.index !== undefined && index !== req.index) continue;
     const input = e as HTMLInputElement;
@@ -122,6 +177,14 @@ export async function run(req: Request): Promise<Result[]> {
     caption
       ?.querySelectorAll("select,textarea,input,button")
       .forEach((child) => child.remove());
+    const platform = e.closest(
+      '[data-automation-id="questionItem"],[data-automation-id="questionItemRoot"],.application-question,.field, .application-field,.question, .fb-dib',
+    );
+    const prompt = platform
+      ?.querySelector<HTMLElement>(
+        '[data-automation-id="questionTitle"],.application-label,.question-title,legend,label:not(:has(input))',
+      )
+      ?.innerText.replace(/^\d+\.\s*/, "");
     const google = e
       .closest("[role=listitem]")
       ?.querySelector<HTMLElement>("[role=heading]")?.innerText;
@@ -131,6 +194,7 @@ export async function run(req: Request): Promise<Result[]> {
         (ids(group) || group.getAttribute("aria-label") || heading)) ||
       caption?.textContent?.trim() ||
       google ||
+      prompt ||
       ids(e) ||
       e.getAttribute("aria-label") ||
       heading ||
@@ -147,7 +211,26 @@ export async function run(req: Request): Promise<Result[]> {
         .slice(0, 300) || "Unlabelled field";
     const key = norm(label).replace(/ required$/, "");
     const report = (state: string, editable = false) =>
-      results.push({ label, index, state, editable });
+      results.push({
+        label,
+        index,
+        state,
+        editable,
+        ...(editable
+          ? { limit: input.maxLength > 0 ? input.maxLength : 1200 }
+          : {}),
+        ...(results.length === 0 ? { job } : {}),
+      });
+    if (
+      registration &&
+      (!["first", "last", "full", "email", "phone"].includes(
+        aliases.get(key) || "",
+      ) ||
+        !e.matches(
+          "input:not([type]),input[type=text],input[type=email],input[type=tel]",
+        ))
+    )
+      continue;
     if (req.label && label !== req.label) {
       report("Page changed");
       continue;
@@ -214,8 +297,42 @@ export async function run(req: Request): Promise<Result[]> {
       "[role=combobox],[role=listbox],[aria-haspopup=listbox]",
     );
     const text = e.matches(
-      "textarea,input:is([type=text],[type=email],[type=url],[type=tel],[type=number],[type=month],:not([type]))",
+      "textarea,input:is([type=text],[type=email],[type=url],[type=tel],[type=number],[type=date],[type=month],:not([type]))",
     );
+    if (e.matches("[type=checkbox],[role=checkbox]")) {
+      const parent = e.closest(
+        "[role=group],[role=listitem],fieldset,[data-automation-id=questionItem]",
+      );
+      const question =
+        parent?.querySelector<HTMLElement>(
+          "legend,[role=heading],[data-automation-id=questionTitle]",
+        )?.innerText || "";
+      const answer = Object.entries(req.answers || {}).find(
+        ([q]) => norm(q) === norm(question),
+      )?.[1];
+      const option = e.getAttribute("aria-label") || caption?.textContent || "";
+      if (
+        !/^(?:technical skills|skills|programming languages|preferred locations|preferred work locations|frameworks)$/.test(
+          norm(question),
+        ) ||
+        !answer ||
+        !safeChoice(e) ||
+        !option ||
+        locked.test(norm(option))
+      ) {
+        report("Manual");
+        continue;
+      }
+      if (input.checked || e.getAttribute("aria-checked") === "true") {
+        report("Existing");
+        continue;
+      }
+      if (answer.split(/[,;\n]/).some((item) => norm(item) === norm(option))) {
+        e.click();
+        report("Check selection");
+      }
+      continue;
+    }
     if (radio) {
       const id = input.name || group || e;
       if (seen.has(id)) continue;
@@ -263,11 +380,26 @@ export async function run(req: Request): Promise<Result[]> {
       companyName: "company",
       roleDescription: "duties",
     };
+    const autocomplete: Record<string, string> = {
+      "given-name": "first",
+      "family-name": "last",
+      "postal-code": "zip",
+      "address-level2": "city",
+      "address-level1": "state",
+      "address-line1": "address",
+      "country-name": "country",
+      email: "email",
+      tel: "phone",
+    };
     const field =
-      aliases.get(key) || (Object.hasOwn(wd, wdKey) ? wd[wdKey] : undefined);
-    const saved = Object.entries(req.answers || {}).find(
-      ([q]) => norm(q) === key,
-    )?.[1];
+      aliases.get(key) ||
+      (Object.hasOwn(autocomplete, input.autocomplete)
+        ? autocomplete[input.autocomplete]
+        : undefined) ||
+      (Object.hasOwn(wd, wdKey) ? wd[wdKey] : undefined);
+    const saved = registration
+      ? undefined
+      : Object.entries(req.answers || {}).find(([q]) => norm(q) === key)?.[1];
     const wdDate = e.closest<HTMLElement>(
       '[data-automation-id="formField-startDate"],[data-automation-id="formField-endDate"]',
     );
@@ -277,15 +409,33 @@ export async function run(req: Request): Promise<Result[]> {
     const part = e.dataset.automationId?.match(
       /^dateSection(Year|Month)-input$/,
     )?.[1];
+    const sectionSelector =
+      field && schools.has(field)
+        ? '[data-automation-id^="education-"],[data-automation-id="educationSection"],[data-education-index]'
+        : '[data-automation-id^="workExperience-"],[data-automation-id="workExperienceSection"],[data-work-index]';
+    const section = e.closest<HTMLElement>(sectionSelector);
+    const number = section
+      ? query(document, sectionSelector).indexOf(section)
+      : 0;
+    const record =
+      field && schools.has(field)
+        ? education[number]
+        : (field && jobs.has(field)) || wdDate
+          ? records[number]
+          : p;
+    if (!record) {
+      report("Add history");
+      continue;
+    }
     const date =
-      wdDate && part && /^\d{4}-(0[1-9]|1[0-2])$/.test(p[dateKey])
-        ? p[dateKey].split("-")[part === "Year" ? 0 : 1]
+      wdDate && part && /^\d{4}-(0[1-9]|1[0-2])$/.test(record[dateKey])
+        ? record[dateKey].split("-")[part === "Year" ? 0 : 1]
         : "";
-    if (date && used.has(dateKey + part)) {
+    if (date && used.has(number + dateKey + part)) {
       report("Repeated date");
       continue;
     }
-    if (date) used.add(dateKey + part);
+    if (date) used.add(number + dateKey + part);
     const val =
       req.value ||
       date ||
@@ -293,7 +443,7 @@ export async function run(req: Request): Promise<Result[]> {
       (field === "full" && p.first && p.last
         ? p.first + " " + p.last
         : field
-          ? p[field]
+          ? record[field]
           : "");
     if (
       !val ||
@@ -303,14 +453,17 @@ export async function run(req: Request): Promise<Result[]> {
         !date &&
         !req.value)
     ) {
-      report("Review", text && !choice);
+      report(
+        "Review",
+        (text || radio || select || choice) && !field && !registration,
+      );
       continue;
     }
-    if (!date && field && used.has(field) && !saved && !req.value) {
+    if (!date && field && used.has(number + field) && !saved && !req.value) {
       report("Repeated field");
       continue;
     }
-    if (field && !date) used.add(field);
+    if (field && !date) used.add(number + field);
     try {
       if (radio) {
         const options = nodes.filter(

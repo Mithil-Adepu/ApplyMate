@@ -23,7 +23,48 @@
           <p id="filename"></p>
           <button type="button" id="remove">Remove PDF</button>
         </section>
+        <section>
+          <h2>Answer intelligence</h2>
+          <p>
+            Semantic search runs offline with the bundled MiniLM model. For new
+            questions, choose a local writer. Drafts stay in the panel until you
+            approve them.
+          </p>
+          <label
+            >Automatic drafts<select name="ai" id="ai">
+              <option value="chrome">Chrome built-in AI</option>
+              <option value="ollama">Ollama on this computer</option>
+              <option value="off">Off</option>
+            </select></label
+          >
+          <div id="ollama" hidden>
+            <label
+              >Installed Ollama model<input
+                name="model"
+                id="model"
+                value="qwen2.5:3b"
+            /></label>
+            <p>
+              Run Ollama on port 11434. Connect to grant local access. Only use
+              a locally installed model.
+            </p>
+          </div>
+          <button type="button" id="connect">Connect or download model</button>
+          <p id="connection">
+            Chrome may download several GB on supported devices.
+          </p>
+        </section>
         <div id="fields"></div>
+        <section>
+          <h2>Additional history</h2>
+          <p>
+            Add jobs and schools in the same order as the application. Open the
+            matching sections on the website before filling.
+          </p>
+          <div id="history"></div>
+          <button type="button" id="job">+ Employer</button>
+          <button type="button" id="school">+ School</button>
+        </section>
         <section>
           <h2>Saved answers</h2>
           <p>

@@ -156,3 +156,35 @@ fieldset {
   margin: 16px 0;
   padding: 12px 0;
 }
+details {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#duplicate {
+  color: #86420d;
+  font-weight: 600;
+}
+#intel {
+  font-size: 13px;
+  color: #226352;
+}
+#list fieldset {
+  margin: 4px 0;
+}
+#list button {
+  padding: 5px 10px;
+}
+.panel small {
+  display: block;
+  letter-spacing: 0.7px;
+}
+.panel textarea {
+  min-height: 130px;
+}
+.panel section:has(textarea) {
+  border-left: 4px solid #a5cd6a;
+}

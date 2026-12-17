@@ -1,4 +1,4 @@
-ApplyMate 0.1.0 | Desktop Chrome beta
+ApplyMate 0.2.0 | Desktop Chrome beta
 
 1. Extract the ZIP into a folder you will keep. Open chrome://extensions
 2. Enable Developer mode. Click Load unpacked and choose the folder containing manifest.json.
@@ -7,6 +7,6 @@ ApplyMate 0.1.0 | Desktop Chrome beta
 5. Review fields on the page. Locate jumps to a field. For an unanswered text question, Use once inserts text. Save answer stores it for future matching questions across sites. Only save answers that apply everywhere.
 6. Attach résumé separately and confirm the destination. Check that the site received the file. Click Next yourself and repeat on each page. Review everything before submitting.
 
-Local Chrome storage holds your profile, saved answers and PDF without extra encryption. Use a separate Chrome profile per person. Clear profile removes saved data. Never store passwords, verification codes, government IDs or other secrets here. Sites may collect entries and uploads immediately. This extension has no application server. Optional Draft locally uses Chrome's built-in LanguageModel API on supported devices and may need a model download. Check all drafts.
+Local Chrome storage holds your profile, saved answers and PDF without extra encryption. Use a separate Chrome profile per person. Clear profile removes saved data. Never store passwords, verification codes, government IDs or other secrets here. Sites may collect entries and uploads immediately. This extension has no application server. Offline MiniLM finds related answers. Choose Chrome AI or local Ollama under My profile for optional automatic drafting. Follow the GitHub README for model setup. Check all drafts.
 
-Early beta. English labels and one education and employment record. Repeated sections, embedded forms, custom controls, uploads and some Workday pages may need manual input. No account creation, CAPTCHA handling, automatic navigation or submission. No automatic updates. Managed browsers may prevent installation.
+Early beta. English labels. Repeated sections, embedded forms, custom controls, uploads and some Workday pages may need manual input. Confirm registration and complete all verification challenges yourself. Resume after I verify can detect the next form on the same tab and site. Review all suggestions before inserting them. Navigation and submission are manual. Clear profile also deletes application history. No automatic updates. Managed browsers may prevent installation.
